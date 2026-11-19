@@ -262,10 +262,10 @@ require('lazy').setup({
       integrations = {
         markdown = {
           -- markdown-table-wrap shows table-bearing docs in a derived Reader buffer
-          -- named markdown-table-wrap://reader/<bufnr>/<file>, so relative image
+          -- named markdown-table-wrap://reader/v1/<bufnr>/<file>, so relative image
           -- paths would resolve against that fake name. Use the Source file's path.
           resolve_image_path = function(document_path, image_path, fallback)
-            local reader = document_path:match("^markdown%-table%-wrap://reader/(%d+)/")
+            local reader = document_path:match("^markdown%-table%-wrap://reader/v%d+/(%d+)/")
             if reader then
               local ok, mtw = pcall(require, "markdown-table-wrap")
               local source = ok and mtw.resolve_source_buffer(tonumber(reader))
@@ -341,6 +341,9 @@ require('lazy').setup({
       require('markdown-table-wrap').setup({
         max_col_width = 220,
         highlight_preset = 'render_markdown',
+        -- Reader is a derived buffer with no LSP attached, so gd there would
+        -- fall back to native gd. Leave to Source and run marksman's gd.
+        mappings = { reader = { passthrough = { gd = { policy = 'leave' } } } },
         highlights = {
           code = {
             fg = code_fg.fg,
