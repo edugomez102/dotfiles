@@ -57,7 +57,9 @@ map('n', '<leader>gl', '<cmd>Telescope live_grep<cr>')
 map('n', '<leader>gg', '<cmd>Telescope grep_string<cr>')
 
 -- Terminal
-map('n', '<leader>;', '<cmd>FloatermToggle<cr>')
+-- One terminal per cwd, so each worktree tab (<leader>gw, tab-local :tcd) gets
+-- its own; a missing name is created, inheriting the tab's cwd.
+map('n', '<leader>;', function() vim.cmd.FloatermToggle(vim.fn.getcwd()) end)
 
 -- Spectre
 map('n', '<leader>s',  function() require('spectre').open() end)
