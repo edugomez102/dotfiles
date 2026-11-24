@@ -8,7 +8,14 @@ function M.list()
   local root = vim.fs.root(cwd, { 'repos', 'repo' })
   local clones = root and vim.list_extend(vim.fn.glob(root .. '/repos/*', false, true),
     vim.fn.glob(root .. '/repo', false, true)) or {}
-  if #clones == 0 then clones = { cwd } end
+  if #clones == 0 then
+    -- Otherwise cwd, plus any clone directly under it (a workspace like
+    -- dev-horizon/horizon/); a .git file marks a worktree, already listed by its clone.
+    clones = { cwd }
+    for _, git in ipairs(vim.fn.glob(cwd .. '/*/.git', false, true)) do
+      if vim.fn.isdirectory(git) == 1 then table.insert(clones, vim.fs.dirname(git)) end
+    end
+  end
 
   local items = {}
   for _, clone in ipairs(clones) do
