@@ -3,10 +3,12 @@
 #   save <state-file>   @resurrect-hook-post-save-layout: adds the claude lines, then writes
 #                       one file per open session; closed sessions keep their last file
 #   pick                fzf over the saved sessions that are not open (prefix+S), then
-#                       bin/tmux-claude-triage to leave out windows with stale claude sessions
+#                       bin/tmux-claude-triage to leave out windows with stale claude sessions;
+#                       ctrl-n opens a blank scratch session instead (see scratch)
 #   restore [-d <session>:<window>]... <name>...
 #                       brings those sessions back through resurrect's restore.sh, without the -d windows
 #                       and windows that are only an idle shell
+#   scratch             opens and switches to a blank scratch-N session, never saved
 #   has <name>          exit 0 if <name> has a saved state
 #   list | forget <name>
 set -euo pipefail
@@ -20,9 +22,9 @@ save() {
   "$bin/tmux-claude-resurrect" save "$state"
   mkdir -p "$store"
   awk -F'\t' '$1 == "pane" { print $2 }' "$state" | sort -u | while IFS= read -r name; do
-    # unnamed sessions (0, 1, ...) are scratch, rename one (prefix+$) to keep it;
+    # unnamed (0, 1, ...) and scratch-N sessions are scratch, rename one (prefix+$) to keep it;
     # __restoring ones are mid-restore (see restore)
-    [[ $name =~ ^[0-9]+$|__restoring[0-9]+$ ]] && continue
+    [[ $name =~ ^[0-9]+$|^scratch-[0-9]+$|__restoring[0-9]+$ ]] && continue
     f=$(file_for "$name")
     tmp=$(mktemp "$store/.tmp.XXXXXX")
     s=$name awk -F'\t' '$2 == ENVIRON["s"] && ($1 == "pane" || $1 == "window" || $1 == "claude")' "$state" >"$tmp"
@@ -47,8 +49,9 @@ list() {
 pick() {
   local picked
   mapfile -t picked < <(list | fzf --reverse --multi --delimiter=$'\t' --with-nth=2.. --nth=1 \
-    --prompt='resume> ' --header='enter: resume  tab: mark  ctrl-x: forget' \
-    --bind "ctrl-x:execute-silent('$bin/tmux-sessions' forget {1})+reload('$bin/tmux-sessions' list)" |
+    --prompt='resume> ' --header='enter: resume  tab: mark  ctrl-n: new scratch  ctrl-x: forget' \
+    --bind "ctrl-x:execute-silent('$bin/tmux-sessions' forget {1})+reload('$bin/tmux-sessions' list)" \
+    --bind "ctrl-n:become('$bin/tmux-sessions' scratch)" |
     cut -f1)
   [ ${#picked[@]} -gt 0 ] || return 0
   # windows whose claude session the user agreed is stale (see bin/tmux-claude-triage)
@@ -115,11 +118,18 @@ restore() {
   done
 }
 
+# lowest free scratch-N
+scratch() {
+  local n=1
+  while tmux has-session -t "=scratch-$n" 2>/dev/null; do n=$((n + 1)); done
+  tmux new-session -d -s "scratch-$n" && tmux switch-client -t "=scratch-$n"
+}
+
 case ${1:-} in
 save) save "${2:?state file required}" ;;
 restore) shift; restore "$@" ;;
 has) [ -f "$(file_for "${2:?name required}")" ] ;;
 forget) rm -f "$(file_for "${2:?name required}")" ;;
-list | pick) "$1" ;;
-*) sed -n '2,10s/^# \?//p' "$0" >&2; exit 1 ;;
+list | pick | scratch) "$1" ;;
+*) sed -n '2,13s/^# \?//p' "$0" >&2; exit 1 ;;
 esac
